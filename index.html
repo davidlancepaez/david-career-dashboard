@@ -1,793 +1,305 @@
-/**
- * ASTRAL CAREER COMMAND CENTER v2.1 - Backend (Google Apps Script)
- * Fetch (Kalibrr, ATS boards, news, career pages, Gmail alerts) -> Level-check -> Score -> Store (Sheet)
- * -> Batched email alert -> Serve JSON (Web App).
- * Paste into script.google.com (bound to a Google Sheet). First run: setupAll(). Upgrading from v1: run migrateIds() once.
- * Set Project Settings > Time zone to Asia/Manila (Apps Script triggers and deadline dates use it).
- * Set Project Settings > Script properties > ALERT_EMAILS = your two addresses, comma-separated.
- */
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Astral Career Command Center</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070D1F;--navy:#0b1535;--cobalt:#1D4ED8;--cyan:#38BDF8;--ice:#cfe3ff;--glass:rgba(255,255,255,.06);--line:rgba(125,160,255,.22);--ok:#34d399;--warn:#fbbf24;--bad:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#e8f0ff;font-family:Inter,system-ui,sans-serif;min-height:100vh;overflow-x:hidden}
+.mesh{position:fixed;inset:0;z-index:-2;background:radial-gradient(60% 50% at 15% 10%,rgba(29,78,216,.45),transparent 60%),radial-gradient(50% 45% at 90% 20%,rgba(56,189,248,.25),transparent 60%),radial-gradient(60% 60% at 50% 100%,rgba(29,78,216,.35),transparent 60%);animation:drift 18s ease-in-out infinite alternate}
+@keyframes drift{to{transform:scale(1.12) translate(-2%,2%)}}
+canvas#stars{position:fixed;inset:0;z-index:-1}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 18px 80px}
+header{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-bottom:18px}
+.brand{display:flex;gap:12px;align-items:center}
+.logo{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,var(--cobalt),var(--cyan));display:grid;place-items:center;box-shadow:0 0 24px rgba(56,189,248,.5)}
+h1{font-family:Orbitron,sans-serif;font-size:20px;margin:0;letter-spacing:2px}
+.sub{font-size:12px;color:#8fb0ff;letter-spacing:1.5px;text-transform:uppercase}
+.btn{background:linear-gradient(90deg,var(--cobalt),var(--cyan));border:0;color:#fff;font-weight:600;padding:10px 18px;border-radius:999px;cursor:pointer;font-size:13px;letter-spacing:1px;box-shadow:0 6px 20px rgba(29,78,216,.4);transition:.2s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(56,189,248,.45)}
+.btn.ghost{background:var(--glass);border:1px solid var(--line);box-shadow:none}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{padding:9px 18px;border-radius:999px;border:1px solid var(--line);background:var(--glass);cursor:pointer;font-size:13px;color:#b9ceff}
+.tab.on{background:linear-gradient(90deg,var(--cobalt),var(--cyan));color:#fff;border-color:transparent}
+.bento{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:20px;backdrop-filter:blur(14px);position:relative;overflow:hidden;transition:.25s}
+.kpi{padding:18px}
+.kpi .n{font-family:Orbitron;font-size:34px;color:#fff}
+.kpi .l{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#8fb0ff}
+.kpi::after{content:"";position:absolute;right:-30px;top:-30px;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.35),transparent 70%)}
+.controls{padding:16px;margin-bottom:18px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.row:last-child{margin-bottom:0}
+.lbl{font-size:11px;letter-spacing:2px;color:#8fb0ff;text-transform:uppercase;min-width:80px}
+.pill{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);cursor:pointer;font-size:12.5px;color:#cfe0ff;transition:.2s}
+.pill:hover{border-color:var(--cyan)}
+.pill.on{background:rgba(56,189,248,.18);border-color:var(--cyan);color:#fff;box-shadow:0 0 14px rgba(56,189,248,.35)}
+input[type=search],select{background:rgba(255,255,255,.06);border:1px solid var(--line);color:#fff;border-radius:12px;padding:9px 12px;font-size:13px;outline:none}
+input[type=search]{flex:1;min-width:200px}
+select option{color:#000}
+.switch{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px}
+.switch i{width:38px;height:22px;border-radius:99px;background:#1b2a5e;position:relative;transition:.2s;border:1px solid var(--line)}
+.switch i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+.switch.on i{background:var(--cobalt)}.switch.on i::after{left:18px;background:var(--cyan)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.opp{padding:18px;cursor:pointer;opacity:0;transform:translateY(14px);animation:in .5s forwards}
+@keyframes in{to{opacity:1;transform:none}}
+.opp:hover{transform:translateY(-4px);border-color:var(--cyan);box-shadow:0 12px 36px rgba(29,78,216,.45)}
+.opp::before{content:"";position:absolute;top:0;left:-120%;width:60%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.12),transparent);transition:.6s}
+.opp:hover::before{left:140%}
+.top{display:flex;justify-content:space-between;gap:10px}
+.ttl{font-weight:700;font-size:16px;line-height:1.3}
+.co{color:var(--cyan);font-size:13px;margin-top:3px}
+.score{font-family:Orbitron;font-size:20px;text-align:right}
+.score small{font-size:10px;color:#8fb0ff;display:block;letter-spacing:1px}
+.bar{height:6px;border-radius:99px;background:#0a1432;margin:12px 0;overflow:hidden}
+.bar b{display:block;height:100%;background:linear-gradient(90deg,var(--cobalt),var(--cyan));border-radius:99px;box-shadow:0 0 10px var(--cyan)}
+.tag{display:inline-block;font-size:10.5px;letter-spacing:1px;text-transform:uppercase;padding:4px 9px;border-radius:99px;margin:0 5px 5px 0;background:rgba(29,78,216,.45);border:1px solid var(--line)}
+.tag.t{background:rgba(14,116,144,.4)}.tag.s{background:rgba(124,58,237,.4)}.tag.new{background:rgba(52,211,153,.25);color:#a7f3d0}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:#9db8ff}
+.dl.hot{color:var(--bad)}.dl.mid{color:var(--warn)}
+.drawer{position:fixed;top:0;right:0;width:min(460px,100%);height:100%;background:rgba(7,13,31,.96);border-left:1px solid var(--line);backdrop-filter:blur(20px);transform:translateX(105%);transition:.35s;z-index:20;padding:24px;overflow:auto}
+.drawer.open{transform:none}
+.drawer h2{font-size:21px;margin:6px 0}
+.sec{margin:18px 0 6px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#8fb0ff}
+.chip{display:inline-block;padding:5px 10px;margin:0 6px 6px 0;border-radius:99px;font-size:12px}
+.chip.hit{background:rgba(52,211,153,.18);border:1px solid #34d399;color:#a7f3d0}
+.chip.miss{background:rgba(255,255,255,.05);border:1px dashed var(--line);color:#8fb0ff}
+.drawer ul{padding-left:18px;line-height:1.6;font-size:14px;color:#d6e4ff}
+.board{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:12px;overflow-x:auto}
+.col{padding:12px;min-height:280px}
+.col h3{font-size:11px;letter-spacing:2px;text-transform:uppercase;margin:0 0 10px;color:var(--cyan)}
+.col.over{outline:2px dashed var(--cyan)}
+.k{background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;cursor:grab;font-size:13px}
+.k small{display:block;color:#8fb0ff;margin-top:3px}
+.planner{padding:20px;margin-top:16px}
+.hidden{display:none}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--cobalt);padding:11px 20px;border-radius:99px;font-size:13px;z-index:40;opacity:0;transition:.3s;pointer-events:none}
+.toast.show{opacity:1}
+.empty{text-align:center;padding:60px;color:#8fb0ff}
+@media(max-width:800px){.bento{grid-template-columns:repeat(2,1fr)}.lbl{min-width:100%}}
+</style>
+</head>
+<body>
+<div class="mesh"></div><canvas id="stars"></canvas>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg></div>
+      <div><h1>ASTRAL CAREER TERMINAL</h1><div class="sub" id="sync">Demo data &bull; not connected</div></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn ghost" id="exportBtn">Export CSV</button>
+      <button class="btn" id="syncBtn">&#10227; Sync Now</button>
+    </div>
+  </header>
 
-// ===================== CONFIG =====================
-const CONFIG = {
-  // Recipients are read from the Script property ALERT_EMAILS (see emails_()). Not stored in code.
-  SECRET: 'CHANGE_ME_TO_A_LONG_RANDOM_STRING', // same value goes in GitHub secret APPS_SCRIPT_SECRET
-  ALERT_MIN_SCORE: 80,      // always alert at/above this (level must be OK)
-  PRIORITY_MIN_SCORE: 72,   // sub-80 alert only if >= this AND priority keyword AND clear student/intern/camp signal
-  MAX_PER_EMAIL: 12,        // opportunities per batched email (extra rows go in a second email, never dropped)
-  STORE_MIN_SCORE: 25,      // low on purpose: "any internship door is good". Raise to cut noise.
-  SHEET_NAME: 'Opportunities',
-  DASHBOARD_URL: '',        // paste your GitHub Pages URL (shown in emails)
+  <div class="tabs">
+    <div class="tab on" data-v="feed">Opportunity Feed</div>
+    <div class="tab" data-v="pipe">Application Pipeline</div>
+    <div class="tab" data-v="plan">Workload Planner</div>
+  </div>
 
-  // ---- Schedule (script time zone = Asia/Manila). GitHub Actions runs at PH 02/08/14/20 (:17); these run 3h later. ----
-  PEAK_MODE: false,         // true = every 3h (use Dec-Feb application rush and Mar-Apr summer rush)
-  TRIGGER_HOURS: [5, 11, 17, 23],
-  TRIGGER_HOURS_PEAK: [1, 4, 7, 10, 13, 16, 19, 22],
-  TRIGGER_MINUTE: 40,
-  GMAIL_EVERY_HOURS: 2,     // lightweight inbox-only scan so alert emails are picked up fast
+  <section id="feed">
+    <div class="bento">
+      <div class="card kpi"><div class="n" data-c="total">0</div><div class="l">Total Opportunities</div></div>
+      <div class="card kpi"><div class="n" data-c="top">0</div><div class="l">Fit &ge; 80%</div></div>
+      <div class="card kpi"><div class="n" data-c="soon">0</div><div class="l">Deadlines &le; 14 days</div></div>
+      <div class="card kpi"><div class="n" data-c="applied">0</div><div class="l">In Pipeline</div></div>
+    </div>
+    <div class="card controls">
+      <div class="row"><input type="search" id="q" placeholder="Search role, company, keyword..."><select id="sort"><option value="fit">Sort: Best fit</option><option value="deadline">Sort: Deadline</option><option value="new">Sort: Newest</option></select>
+        <label class="switch" id="agn"><i></i>Shift-safe only</label></div>
+      <div class="row"><span class="lbl">Timeline</span><div id="trackPills" style="display:contents"></div></div>
+      <div class="row"><span class="lbl">Industry</span><div id="indPills" style="display:contents"></div></div>
+      <div class="row"><span class="lbl">Min fit</span><input type="range" id="minfit" min="0" max="95" value="0" step="5"><b id="minfitv">0%</b>
+        <label class="switch" id="hideSaved"><i></i>Hide applied/rejected</label></div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
 
-  // Student level: 2nd year now, 3rd year from June 2027. MT / graduate programs / experienced roles are excluded.
-  // 'Stretch' roles (graduating / fresh grad internships) are stored with a heavy penalty and never alert.
+  <section id="pipe" class="hidden"><div class="board" id="board"></div>
+    <p class="sub" style="margin-top:12px">Drag cards between stages. Open a card in the feed and press "Add to pipeline".</p></section>
 
-  PRIORITY_KEYWORDS: ['bcg emeralds', 'emeralds', 'p&g', 'procter', 'unilever', 'shopee', 'strategy intern',
-    'consulting intern', 'advisory intern', 'summer camp', 'mckinsey', 'bain', 'sgv', 'sycip gorres', 'pwc',
-    'isla lipana', 'kpmg', 'manabat', 'deloitte', 'navarro amper', 'accenture', 'kearney', 'oliver wyman'],
+  <section id="plan" class="hidden">
+    <div class="card planner">
+      <h3 style="margin-top:0;font-family:Orbitron">Capacity check</h3>
+      <p style="color:#b9ceff;font-size:14px">Estimate your weekly hours to see if an additional internship fits next to NSInC (Jan-Apr 2027).</p>
+      <div class="row"><span class="lbl" style="min-width:160px">NSInC (hrs/wk)</span><input type="range" id="h1" min="0" max="25" value="10"><b id="h1v"></b></div>
+      <div class="row"><span class="lbl" style="min-width:160px">Other orgs (hrs/wk)</span><input type="range" id="h2" min="0" max="25" value="8"><b id="h2v"></b></div>
+      <div class="row"><span class="lbl" style="min-width:160px">Classes + study</span><input type="range" id="h3" min="0" max="45" value="25"><b id="h3v"></b></div>
+      <div class="row"><span class="lbl" style="min-width:160px">Internship (hrs/wk)</span><input type="range" id="h4" min="0" max="30" value="12"><b id="h4v"></b></div>
+      <div class="bar" style="height:14px"><b id="loadbar"></b></div>
+      <div id="loadmsg" style="font-size:15px"></div>
+    </div>
+  </section>
+</div>
 
-  // Matched as whole words against company + title only (not descriptions) to avoid false hits.
-  TIER1_COMPANIES: ['bcg', 'boston consulting group', 'mckinsey', 'bain', 'kearney', 'oliver wyman', 'l.e.k.', 'roland berger',
-    'ey', 'ernst & young', 'sgv', 'sycip gorres velayo', 'pwc', 'pricewaterhousecoopers', 'isla lipana', 'kpmg',
-    'r.g. manabat', 'manabat sanagustin', 'deloitte', 'navarro amper', 'accenture', 'punongbayan & araullo', 'grant thornton',
-    'p&g', 'procter & gamble', 'unilever', 'nestle', 'nestlé', 'mondelez', 'coca-cola', 'pepsi', 'colgate', 'johnson & johnson',
-    "l'oreal", 'loreal', 'kraft heinz', 'reckitt', 'jg summit', 'universal robina', 'ayala', 'san miguel', 'sm investments',
-    'aboitiz', 'jollibee', 'shopee', 'lazada', 'gcash', 'mynt', 'globe telecom', 'smart communications', 'pldt', 'grab', 'maya'],
+<div class="drawer" id="drawer"></div>
+<div class="toast" id="toast"></div>
 
-  ROLE_KEYWORDS: {
-    consulting: ['consult', 'strategy', 'business analyst', 'advisory', 'case', 'transformation'],
-    fmcg: ['fmcg', 'consumer goods', 'brand', 'trade marketing', 'category', 'sales', 'commercial', 'customer development', 'marketing'],
-    finance: ['finance', 'financial', 'investment', 'treasury', 'fp&a', 'corporate finance', 'equity', 'banking'],
-    ops: ['operations', 'supply chain', 'logistics', 'procurement', 'planning', 'project manag', 'product ops',
-          'business operations', 'bau', 'process', 'analytics', 'data analyst', 'program manag', 'product manag'],
-    audit: ['audit', 'assurance', 'tax', 'accounting', 'risk advisory', 'internal audit']
-  },
-  INDUSTRY_LABEL: { consulting: 'Consulting', fmcg: 'FMCG', finance: 'Finance', ops: 'Ops / PM', audit: 'Audit / Tax' },
+<script>
+/* ================= CONFIG ================= */
+const API_URL = "";   // paste your Apps Script Web App URL (ends with /exec). Leave empty for demo data.
+const REFRESH_TOKEN = ""; // optional: same as CONFIG.SECRET, lets "Sync Now" force a backend re-scan. Keep empty on public repos.
+const AUTO_REFRESH_MIN = 15;
 
-  // Fed from the resume
-  RESUME_KEYWORDS: ['project management', 'product operations', 'analytics', 'dashboard', 'google apps script',
-    'automation', 'python', 'data analysis', 'excel', 'looker', 'consulting', 'organizational development',
-    'lean', 'supply chain', 'logistics', 'sustainability', 'esg', 'marketing', 'operations', 'kpi', 'process improvement'],
-
-  // Career-page monitor. URLs are best-effort: pages that 404/block are skipped silently (see errors in doGet / logs).
-  WATCHLIST: [
-    { name: 'BCG Careers (Emeralds)', company: 'BCG', url: 'https://careers.bcg.com/', industry: 'Consulting', track: 'Leadership Camp / Case Comp' },
-    { name: 'McKinsey Students', company: 'McKinsey', url: 'https://www.mckinsey.com/careers/students', industry: 'Consulting', track: 'Summer 2027 Intersession' },
-    { name: 'Bain Students', company: 'Bain', url: 'https://www.bain.com/careers/', industry: 'Consulting', track: 'Summer 2027 Intersession' },
-    { name: 'SGV (EY Philippines) Students', company: 'SGV & Co. (EY)', url: 'https://www.ey.com/en_ph/careers/students', industry: 'Consulting', track: 'Summer 2027 Intersession' },
-    { name: 'PwC Philippines Careers', company: 'PwC Philippines', url: 'https://www.pwc.com/ph/en/careers.html', industry: 'Consulting', track: 'Summer 2027 Intersession' },
-    { name: 'KPMG Philippines Careers', company: 'KPMG (R.G. Manabat)', url: 'https://kpmg.com/ph/en/home/careers.html', industry: 'Consulting', track: 'Summer 2027 Intersession' },
-    { name: 'Deloitte Philippines Careers', company: 'Deloitte (Navarro Amper)', url: 'https://www2.deloitte.com/ph/en/careers.html', industry: 'Consulting', track: 'Summer 2027 Intersession' },
-    { name: 'Accenture Philippines Careers', company: 'Accenture', url: 'https://www.accenture.com/ph-en/careers', industry: 'Consulting', track: 'Summer 2027 Intersession' },
-    { name: 'P&G Philippines Careers', company: 'P&G', url: 'https://www.pgcareers.com/ph/en', industry: 'FMCG', track: 'Leadership Camp / Case Comp' },
-    { name: 'Unilever Philippines Careers', company: 'Unilever', url: 'https://www.unilever.com.ph/careers/', industry: 'FMCG', track: 'Leadership Camp / Case Comp' },
-    { name: 'Nestle Philippines Careers', company: 'Nestlé', url: 'https://www.nestle.com.ph/jobs', industry: 'FMCG', track: 'Summer 2027 Intersession' },
-    { name: 'Mondelez Careers', company: 'Mondelez', url: 'https://www.mondelezinternational.com/careers/', industry: 'FMCG', track: 'Summer 2027 Intersession' },
-    { name: 'Shopee Careers', company: 'Shopee', url: 'https://careers.shopee.ph/', industry: 'Ops / PM', track: 'Summer 2027 Intersession' },
-    { name: 'GCash Careers', company: 'GCash', url: 'https://www.gcash.com/careers', industry: 'Finance', track: '2nd Sem Part-Time' }
-  ],
-
-  // Public ATS boards. STARTER slugs, unverified: run testAtsBoards() and delete the ones that return non-200.
-  GREENHOUSE_BOARDS: ['airwallex', 'deliveryhero', 'thoughtworks', 'paymongo', 'xendit'],
-  LEVER_BOARDS: ['canva', 'shopback', 'xendit', 'kumu', 'ninjavan'],
-  SMARTRECRUITERS_COMPANIES: ['Visa', 'Bosch', 'McDonaldsCorporation', 'Skechers', 'Concentrix'],
-  // Only keep ATS postings located here (or with no location). Add 'singapore' if you'd consider it.
-  LOCATION_OK: /(philippines|manila|makati|taguig|bgc|bonifacio|pasig|ortigas|quezon|cebu|remote|work from home|anywhere|apac|asia|southeast)/i,
-
-  KALIBRR_QUERIES: ['internship', 'summer intern', 'consulting intern', 'advisory intern', 'strategy intern',
-    'business analyst intern', 'operations intern', 'project management intern', 'finance intern', 'audit intern',
-    'tax intern', 'marketing intern', 'sales intern', 'supply chain intern', 'data analyst intern',
-    'sgv', 'pwc', 'kpmg', 'deloitte', 'accenture', 'unilever', 'procter', 'nestle', 'shopee'],
-  NEWS_QUERIES: ['BCG Emeralds Philippines', 'P&G summer camp Philippines', 'Unilever Future Leaders League Philippines',
-    'summer internship 2027 Philippines students', 'consulting internship Philippines students',
-    'SGV internship program', 'PwC Philippines internship', 'KPMG Philippines internship', 'Deloitte Philippines internship',
-    'case competition Philippines 2027', 'leadership camp Philippines students 2027'],
-
-  GMAIL: {
-    LABEL_RAW: 'CareerRadar/Raw',
-    LABEL_DONE: 'CareerRadar/Processed',
-    USE_FALLBACK: true,
-    MAX_THREADS: 30,
-    FALLBACK_QUERY: 'is:unread newer_than:14d -label:careerradar-processed ' +
-      '(from:jobalerts-noreply@linkedin.com OR from:jobs-noreply@linkedin.com OR from:jobs-listings@linkedin.com OR from:linkedin.com ' +
-      'OR from:alert@indeed.com OR from:indeed.com OR from:jobstreet.com OR from:kalibrr.com OR from:prosple.com ' +
-      'OR from:greenhouse.io OR from:myworkday.com OR from:workable.com OR from:smartrecruiters.com OR from:lever.co) ' +
-      '(job OR jobs OR internship OR intern OR hiring OR alert)'
-  }
+const RESUME = ["project management","product operations","analytics","dashboard","google apps script","automation","python","data analysis","excel","looker","consulting","organizational development","lean","supply chain","logistics","sustainability","esg","marketing","operations","kpi","process improvement"];
+const TALK = {
+  "Consulting":["Ateneo CODE: selected 1 of 39 from 321 applicants; applied Six-Box, McKinsey 7S, Iceberg frameworks to real clients.","AIMES: grew attendance 67 to 150 (+124%) with data-driven marketing.","HarveSync: Overall Champion, AI Expo 2026 case competition (30% post-harvest loss problem)."],
+  "FMCG":["HarveSync supply chain case: Milk-run, CPFR, eKanban, Jidoka.","AIMES campaign: 55,000+ views (+57% YoY): commercial and marketing sense.","Ryval partner funnel: surfaced a <2% conversion bottleneck, a commercial insight."],
+  "Finance":["NSInC Project Head: flagship national investment conference and stock-pitch competition.","Ryval payroll engine: consolidated operator wages and partner payouts into weekly finance reports.","AIMES financial monitoring infrastructure in Sheets/AppScript."],
+  "Ops / PM":["Ryval: cut manual lead processing 90% (~2 hrs to <20 min), scaling to 130+ validated partners/week.","Duplicate detection prevented 130+ duplicate outreaches weekly.","NSInC Project Head: cross-functional team management end to end."],
+  "Tech / Ops / PM":["Ryval: automated 6-step onboarding outreach via Gmail API + Apps Script.","Built analytics dashboard tracking 3,000+ prospects with automated insights.","Python, Apps Script, Looker Studio, Lean Six Sigma."],
+  "Other":["Lead with NSInC and Ryval results; quantify everything."]
 };
+const STAGES = ["Discovered","Prepping Resume","Applied","Interviewing","Offer"];
+const TRACKS = ["2nd Sem Part-Time","Summer 2027 Intersession","Leadership Camp / Case Comp","Future MT Program"];
+const INDS = ["Consulting","FMCG","Finance","Ops / PM","Tech / Ops / PM"];
 
-const HEADERS = ['id', 'title', 'company', 'industry', 'track', 'url', 'source', 'deadline', 'location',
-  'firstSeen', 'fitScore', 'agnostic', 'why', 'matched', 'emailed', 'description', 'level', 'kind'];
+/* ================= DEMO DATA ================= */
+const d = n => new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+const DEMO = [
+ {id:"d1",title:"BCG Emeralds Program 2027",company:"BCG",industry:"Consulting",track:"Leadership Camp / Case Comp",url:"https://careers.bcg.com/",source:"Demo",deadline:d(21),agnostic:true,fitScore:96,why:"Target employer: BCG | Priority match: emeralds | Student-level opportunity | Resume overlap: consulting, project management",matched:"consulting, project management, analytics",firstSeen:new Date().toISOString(),description:"Early-career leadership program for outstanding undergraduates."},
+ {id:"d2",title:"Summer Intern, Strategy & Business Operations",company:"Shopee",industry:"Tech / Ops / PM",track:"Summer 2027 Intersession",url:"https://careers.shopee.ph/",source:"Demo",deadline:d(9),agnostic:true,fitScore:91,why:"Target employer: SHOPEE | Role aligns with Ops/PM | Timeline fits 2027",matched:"operations, analytics, dashboard, automation",firstSeen:new Date().toISOString(),description:"BAU and strategy rotation."},
+ {id:"d3",title:"P&G Summer Camp 2027",company:"P&G",industry:"FMCG",track:"Leadership Camp / Case Comp",url:"https://www.pgcareers.com/ph/en",source:"Demo",deadline:d(35),agnostic:true,fitScore:93,why:"Target employer: P&G | Priority match: summer camp | Student-level",matched:"supply chain, marketing, operations",firstSeen:new Date(Date.now()-864e5*2).toISOString(),description:"Open to all majors."},
+ {id:"d4",title:"Part-Time Business Analyst Intern (Jan-Apr 2027)",company:"GCash",industry:"Finance",track:"2nd Sem Part-Time",url:"https://www.gcash.com/careers",source:"Demo",deadline:d(6),agnostic:false,fitScore:84,why:"Target employer: GCASH | Finance + analytics | Timeline fits 2027",matched:"data analysis, excel, python, kpi",firstSeen:new Date().toISOString(),description:"Hybrid, 16-20 hrs/week."},
+ {id:"d5",title:"Unilever Future Leaders League 2027",company:"Unilever",industry:"FMCG",track:"Future MT Program",url:"https://www.unilever.com.ph/careers/",source:"Demo",deadline:d(60),agnostic:true,fitScore:88,why:"Target employer: UNILEVER | Management trainee pipeline",matched:"project management, marketing",firstSeen:new Date(Date.now()-864e5*5).toISOString(),description:"Global case competition leading to MT offers."},
+ {id:"d6",title:"Operations Intern, Supply Chain Planning",company:"Nestlé",industry:"FMCG",track:"Summer 2027 Intersession",url:"https://www.nestle.com.ph/jobs",source:"Demo",deadline:d(-1),agnostic:false,fitScore:79,why:"Target employer: NESTLE | Supply chain overlap",matched:"supply chain, logistics, lean",firstSeen:new Date(Date.now()-864e5*9).toISOString(),description:"Industrial / management engineering preferred."}
+];
 
-const RX = {
-  OPEN_APP: /(applications? (are |is )?(now )?open|now (accepting|open)|apply (now|by|until|before)|call for (applications|participants|entries)|registration (is )?open|accepting applications|deadline)/i,
-  STRONG: /(intern|internship|camp|competition|case comp|emeralds|fellowship|apprentice|summer program|immersion|externship|ojt)/i,
-  STUDENT: /(intern|internship|ojt|camp|competition|case comp|emeralds|fellowship|apprentice|student|undergrad|co-?op|externship|immersion|bootcamp|young talent|summer program|scholar)/i,
-  MT: /(management trainee|\bmt\b|graduate (program|programme|scheme|trainee|associate)|trainee program|trainee programme|graduate development)/i,
-  EXPERIENCE: /(\d+|one|two|three|five)\+?\s*(\(\d+\)\s*)?years?( of)?( relevant| work| professional| related| proven| prior)? experience/i,
-  SENIOR: /(senior|manager|director|head of|vice president|\bvp\b|principal|\blead\b|supervisor)/i,
-  STRETCH: /(graduating|fresh(ly)? graduates?|recent graduates?|new graduates?|final[- ]year|4th[- ]year|fourth[- ]year|class of 202[5-7]|batch 202[5-7]|incoming graduates)/i,
-  UNDER: /(sophomore|junior|2nd[- ]year|second[- ]year|3rd[- ]year|third[- ]year|penultimate|any year level|all year levels?|non-?graduating|freshm[ae]n|1st[- ]year|first[- ]year)/i
-};
+/* ================= STATE ================= */
+let DATA = [], filt = {track:null,ind:null,agn:false,hide:false,min:0,q:"",sort:"fit"};
+const store = {get:(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch(e){return f}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let PIPE = store.get("pipe",{}); // id -> {stage}
+const $ = s => document.querySelector(s);
+const toast = t => {const e=$("#toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2600)};
+const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const daysLeft = o => { if(!o.deadline) return null; const t=Date.parse(o.deadline); return isNaN(t)?null:Math.ceil((t-Date.now())/864e5); };
 
-let GMAIL_PENDING_ = [];
+/* ================= STARFIELD ================= */
+(function(){const c=$("#stars"),x=c.getContext("2d");let S=[];function r(){c.width=innerWidth;c.height=innerHeight;S=Array.from({length:110},()=>({x:Math.random()*c.width,y:Math.random()*c.height,r:Math.random()*1.4+.2,v:Math.random()*.15+.03,t:Math.random()*6}))}
+r();addEventListener("resize",r);
+(function f(){x.clearRect(0,0,c.width,c.height);S.forEach((s,i)=>{s.y-=s.v;s.t+=.02;if(s.y<0){s.y=c.height;s.x=Math.random()*c.width}x.globalAlpha=.4+Math.sin(s.t)*.4;x.fillStyle="#9fd4ff";x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fill();
+ const n=S[(i+1)%S.length];if(Math.hypot(n.x-s.x,n.y-s.y)<90){x.globalAlpha=.08;x.strokeStyle="#38BDF8";x.beginPath();x.moveTo(s.x,s.y);x.lineTo(n.x,n.y);x.stroke()}});requestAnimationFrame(f)})()})();
 
-// Recipients live in Script Properties (Project Settings > Script properties > ALERT_EMAILS = a@x.com,b@y.edu).
-function emails_() {
-  const raw = PropertiesService.getScriptProperties().getProperty('ALERT_EMAILS') || '';
-  const list = raw.split(/[,;\s]+/).filter(e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
-  if (!list.length) throw new Error('No alert recipients. Add Script property ALERT_EMAILS (comma-separated) in Project Settings.');
-  return list;
+/* ================= LOAD ================= */
+async function load(force){
+  if(!API_URL){DATA=DEMO;render();return}
+  try{
+    const u=API_URL+(force&&REFRESH_TOKEN?`?action=refresh&token=${encodeURIComponent(REFRESH_TOKEN)}`:"");
+    const r=await fetch(u);const j=await r.json();
+    DATA=(j.items||[]).map(o=>({...o,agnostic:o.agnostic===true||o.agnostic==="TRUE",fitScore:Number(o.fitScore)||0}));
+    $("#sync").textContent="Last backend check: "+(j.lastCheck?new Date(j.lastCheck).toLocaleString():"never")+" • synced "+new Date().toLocaleTimeString();
+    if(force)toast("Synced "+DATA.length+" opportunities");
+  }catch(e){DATA=DEMO;$("#sync").textContent="Offline: showing demo data";toast("Could not reach backend")}
+  render();
 }
 
-// ===================== SETUP / TRIGGERS =====================
-function setupAll() {
-  getSheet_();
-  [CONFIG.GMAIL.LABEL_RAW, CONFIG.GMAIL.LABEL_DONE].forEach(n => { if (!GmailApp.getUserLabelByName(n)) GmailApp.createLabel(n); });
-  installTriggers();
-  console.log('Setup done. Add Script property ALERT_EMAILS, then run testEmail(), testGmailScan(), testAtsBoards(), runCheck().');
+/* ================= FEED ================= */
+function pills(el,list,key){
+  $(el).innerHTML=`<span class="pill ${filt[key]?"":"on"}" data-k="">All</span>`+list.map(x=>`<span class="pill ${filt[key]===x?"on":""}" data-k="${esc(x)}">${esc(x)}</span>`).join("");
+  $(el).querySelectorAll(".pill").forEach(p=>p.onclick=()=>{filt[key]=p.dataset.k||null;render()});
+}
+function list(){
+  let L=DATA.filter(o=>{
+    if(filt.track&&o.track!==filt.track)return false;
+    if(filt.ind&&o.industry!==filt.ind)return false;
+    if(filt.agn&&!o.agnostic)return false;
+    if(o.fitScore<filt.min)return false;
+    if(filt.hide&&["Applied","Interviewing","Offer"].includes((PIPE[o.id]||{}).stage))return false;
+    if(filt.q&&!(o.title+o.company+o.description+o.matched).toLowerCase().includes(filt.q))return false;
+    return true;});
+  const dl=o=>{const n=daysLeft(o);return n===null?9999:(n<0?8888:n)};
+  if(filt.sort==="fit")L.sort((a,b)=>b.fitScore-a.fitScore);
+  if(filt.sort==="deadline")L.sort((a,b)=>dl(a)-dl(b));
+  if(filt.sort==="new")L.sort((a,b)=>Date.parse(b.firstSeen)-Date.parse(a.firstSeen));
+  return L;
+}
+function render(){
+  pills("#trackPills",TRACKS,"track");pills("#indPills",INDS,"ind");
+  $("#agn").classList.toggle("on",filt.agn);$("#hideSaved").classList.toggle("on",filt.hide);
+  const L=list();
+  $("#grid").innerHTML=L.length?L.map((o,i)=>card(o,i)).join(""):`<div class="empty card">No opportunities match. Loosen the filters.</div>`;
+  $("#grid").querySelectorAll(".opp").forEach(e=>e.onclick=()=>openDrawer(e.dataset.id));
+  kpis();renderBoard();
+}
+function card(o,i){
+  const n=daysLeft(o),isNew=(Date.now()-Date.parse(o.firstSeen))<864e5*2;
+  const dlTxt=n===null?"Rolling":(n<0?"Closed":(n===0?"Due today":n+" days left"));
+  const cls=n!==null&&n>=0?(n<=7?"hot":(n<=14?"mid":"")):"";
+  const st=(PIPE[o.id]||{}).stage;
+  return `<div class="card opp" data-id="${esc(o.id)}" style="animation-delay:${Math.min(i,14)*50}ms">
+   <div class="top"><div><div class="ttl">${esc(o.title)}</div><div class="co">${esc(o.company)}</div></div>
+   <div class="score">${o.fitScore}%<small>FIT</small></div></div>
+   <div class="bar"><b style="width:${o.fitScore}%"></b></div>
+   <span class="tag">${esc(o.industry)}</span><span class="tag t">${esc(o.track)}</span>${o.agnostic?'<span class="tag s">Shift-safe</span>':''}${isNew?'<span class="tag new">New</span>':''}
+   <div class="foot"><span class="dl ${cls}">&#9201; ${dlTxt}</span><span>${st?"&#9670; "+st:esc(o.source)}</span></div></div>`;
+}
+function countUp(el,to){let c=+el.textContent||0;const s=(to-c)/20;let k=0;const t=setInterval(()=>{k++;el.textContent=Math.round(c+s*k);if(k>=20){el.textContent=to;clearInterval(t)}},25)}
+function kpis(){
+  const v={total:DATA.length,top:DATA.filter(o=>o.fitScore>=80).length,soon:DATA.filter(o=>{const n=daysLeft(o);return n!==null&&n>=0&&n<=14}).length,applied:Object.keys(PIPE).length};
+  document.querySelectorAll("[data-c]").forEach(e=>countUp(e,v[e.dataset.c]));
 }
 
-function installTriggers() {
-  ScriptApp.getProjectTriggers().forEach(t => {
-    const f = t.getHandlerFunction();
-    if (f === 'runCheck' || f === 'runGmailOnly') ScriptApp.deleteTrigger(t);
-  });
-  const hours = CONFIG.PEAK_MODE ? CONFIG.TRIGGER_HOURS_PEAK : CONFIG.TRIGGER_HOURS;
-  hours.forEach(h => ScriptApp.newTrigger('runCheck').timeBased().atHour(h).nearMinute(CONFIG.TRIGGER_MINUTE).everyDays(1).create());
-  ScriptApp.newTrigger('runGmailOnly').timeBased().everyHours(CONFIG.GMAIL_EVERY_HOURS).create();
+/* ================= DRAWER ================= */
+function openDrawer(id){
+  const o=DATA.find(x=>x.id===id);if(!o)return;
+  const m=(o.matched||"").split(",").map(s=>s.trim()).filter(Boolean);
+  const miss=RESUME.filter(k=>!m.includes(k)).slice(0,6);
+  const why=String(o.why||"").split(" | ").filter(Boolean);
+  const st=(PIPE[id]||{}).stage;
+  $("#drawer").innerHTML=`<button class="btn ghost" onclick="closeDrawer()">&times; Close</button>
+   <div class="sub" style="margin-top:16px">${esc(o.source)} &bull; ${esc(o.track)}</div>
+   <h2>${esc(o.title)}</h2><div class="co" style="font-size:15px">${esc(o.company)}</div>
+   <div class="bar" style="height:10px;margin-top:14px"><b style="width:${o.fitScore}%"></b></div>
+   <b style="font-family:Orbitron;font-size:24px">${o.fitScore}% fit</b>
+   <div class="sec">Why it fits</div><ul>${why.map(w=>`<li>${esc(w)}</li>`).join("")||"<li>Matches your target tracks.</li>"}</ul>
+   <div class="sec">Resume keyword match</div>${m.map(k=>`<span class="chip hit">${esc(k)}</span>`).join("")}${miss.map(k=>`<span class="chip miss">${esc(k)}</span>`).join("")}
+   <div class="sec">Suggested talking points</div><ul>${(TALK[o.industry]||TALK.Other).map(t=>`<li>${esc(t)}</li>`).join("")}</ul>
+   <div class="sec">Eligibility</div><p style="font-size:14px">${o.agnostic?"Not strictly degree-gated. Safe even if you shift to MEc or ComTech.":"May prefer engineering/ME majors. Verify on the posting."}</p>
+   ${o.description?`<div class="sec">Snippet</div><p style="font-size:13px;color:#b9ceff">${esc(o.description)}</p>`:""}
+   <div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap">
+    <a class="btn" style="text-decoration:none" href="${esc(o.url)}" target="_blank" rel="noopener">Apply / View &rarr;</a>
+    <button class="btn ghost" onclick="addPipe('${esc(o.id)}')">${st?"Stage: "+esc(st):"+ Add to pipeline"}</button></div>`;
+  $("#drawer").classList.add("open");
+}
+function closeDrawer(){$("#drawer").classList.remove("open")}
+function addPipe(id){if(!PIPE[id])PIPE[id]={stage:"Discovered"};store.set("pipe",PIPE);toast("Added to pipeline");openDrawer(id);render()}
+
+/* ================= PIPELINE ================= */
+function renderBoard(){
+  $("#board").innerHTML=STAGES.map(s=>`<div class="card col" data-s="${s}"><h3>${s}</h3>${Object.keys(PIPE).filter(id=>PIPE[id].stage===s).map(id=>{const o=DATA.find(x=>x.id===id)||{title:id,company:""};const n=daysLeft(o);
+    return `<div class="k" draggable="true" data-id="${esc(id)}">${esc(o.title)}<small>${esc(o.company)}${n!==null?" • "+(n<0?"closed":n+"d left"):""}</small><small style="color:#f87171;cursor:pointer" data-rm="${esc(id)}">remove</small></div>`}).join("")}</div>`).join("");
+  document.querySelectorAll(".k").forEach(k=>k.ondragstart=e=>e.dataTransfer.setData("id",k.dataset.id));
+  document.querySelectorAll(".col").forEach(c=>{c.ondragover=e=>{e.preventDefault();c.classList.add("over")};c.ondragleave=()=>c.classList.remove("over");
+    c.ondrop=e=>{e.preventDefault();const id=e.dataTransfer.getData("id");if(PIPE[id]){PIPE[id].stage=c.dataset.s;store.set("pipe",PIPE);render()}}});
+  document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{delete PIPE[b.dataset.rm];store.set("pipe",PIPE);render()});
 }
 
-function ensureHeaders_(sh) {
-  if (sh.getMaxColumns() < HEADERS.length) sh.insertColumnsAfter(sh.getMaxColumns(), HEADERS.length - sh.getMaxColumns());
-  const cur = sh.getRange(1, 1, 1, HEADERS.length).getValues()[0];
-  if (cur.join('|') !== HEADERS.join('|')) sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+/* ================= PLANNER ================= */
+function plan(){
+  const v=["h1","h2","h3","h4"].map(i=>{const x=+$("#"+i).value;$("#"+i+"v").textContent=x+" h";return x});
+  const t=v.reduce((a,b)=>a+b,0);$("#loadbar").style.width=Math.min(100,t/70*100)+"%";
+  $("#loadmsg").innerHTML=`<b>${t} hrs/week.</b> `+(t<=50?"&#9989; Sustainable. Room for the internship.":t<=60?"&#9888;&#65039; Tight but doable. Protect your sleep and NSInC milestone weeks.":"&#128308; Overloaded. Cut hours or pick a lighter, fully remote role.");
 }
 
-function getSheet_() {
-  const ss = SpreadsheetApp.getActive();
-  let sh = ss.getSheetByName(CONFIG.SHEET_NAME);
-  if (!sh) {
-    sh = ss.insertSheet(CONFIG.SHEET_NAME);
-    sh.appendRow(HEADERS);
-    sh.setFrozenRows(1);
-    return sh;
-  }
-  ensureHeaders_(sh);
-  return sh;
-}
-
-// ===================== MAIN LOOPS =====================
-function runCheck() {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) { console.warn('runCheck skipped: another run is in progress'); return 0; }
-  try {
-    const found = []; const errs = [];
-    const safe = (fn, label) => { try { found.push.apply(found, fn()); } catch (e) { errs.push(label + ': ' + e); console.error(label + ': ' + e); } };
-    safe(fetchKalibrr_, 'kalibrr');
-    safe(fetchGreenhouse_, 'greenhouse');
-    safe(fetchLever_, 'lever');
-    safe(fetchSmartRecruiters_, 'smartrecruiters');
-    safe(fetchNews_, 'news');
-    safe(checkWatchlist_, 'watchlist');
-    safe(scanGmailJobAlerts_, 'gmail');
-    const added = upsert_(found);
-    markGmailProcessed_();           // only after a successful upsert
-    try { sendAlerts_(); } catch (e) { errs.push('alerts: ' + e); console.error('alerts: ' + e); }
-    const p = PropertiesService.getScriptProperties();
-    p.setProperty('lastCheck', new Date().toISOString());
-    p.setProperty('lastErrors', JSON.stringify(errs.slice(0, 10)));
-    return added;
-  } finally { lock.releaseLock(); }
-}
-
-// Inbox-only pass (cheap, runs every couple of hours)
-function runGmailOnly() {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) { console.warn('runGmailOnly skipped: another run is in progress'); return 0; }
-  try {
-    const errs = [];
-    let items = [];
-    try {
-      items = scanGmailJobAlerts_();
-    } catch (e) {
-      GMAIL_PENDING_ = [];
-      errs.push('gmail: ' + e);
-      console.error('gmail: ' + e);
-    }
-    const added = items.length ? upsert_(items) : 0;
-    if (items.length) markGmailProcessed_();
-    try { sendAlerts_(); } catch (e) { errs.push('alerts: ' + e); console.error('alerts: ' + e); }
-    const p = PropertiesService.getScriptProperties();
-    p.setProperty('lastGmailCheck', new Date().toISOString());
-    if (errs.length) p.setProperty('lastErrors', JSON.stringify(errs.slice(0, 10)));
-    return added;
-  } finally { lock.releaseLock(); }
-}
-
-// ===================== HTTP HELPERS =====================
-function fetchMany_(reqs) {
-  reqs = reqs.map(r => Object.assign({ muteHttpExceptions: true, followRedirects: true,
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AstralCareerBot/2.1)' } }, r));
-  const out = [];
-  for (let i = 0; i < reqs.length; i += 20) {
-    const part = reqs.slice(i, i + 20);
-    try { UrlFetchApp.fetchAll(part).forEach(r => out.push(r)); }
-    catch (e) {
-      part.forEach(r => { try { const p = Object.assign({}, r); delete p.url; out.push(UrlFetchApp.fetch(r.url, p)); } catch (e2) { out.push(null); } });
-    }
-  }
-  return out;
-}
-function okJson_(res) { try { return res && res.getResponseCode() === 200 ? JSON.parse(res.getContentText()) : null; } catch (e) { return null; } }
-function locOk_(loc) { return !loc || CONFIG.LOCATION_OK.test(String(loc)); }
-const INTERN_TITLE_ = /(intern|internship|summer|camp|apprentice|student|co-?op|undergrad|fellow|ojt|immersion|externship)/i;
-
-// ===================== FETCHERS =====================
-function fetchKalibrr_() {
-  const reqs = CONFIG.KALIBRR_QUERIES.map(q => ({ url: 'https://www.kalibrr.com/kjs/job_board/search?limit=25&offset=0&country=Philippines&text=' + encodeURIComponent(q) }));
-  const out = [];
-  fetchMany_(reqs).forEach(res => {
-    const j0 = okJson_(res); if (!j0) return;
-    (j0.jobs || []).forEach(j => {
-      const co = j.company || j.company_info || {};
-      out.push({
-        title: j.name, company: co.name || co.company_name || '',
-        url: 'https://www.kalibrr.com/c/' + (co.code || 'company') + '/jobs/' + j.id,
-        source: 'Kalibrr', location: (j.google_location && j.google_location.address_components && j.google_location.address_components.city) || 'Philippines',
-        deadline: j.application_end_date || '', description: stripHtml_(j.description || '') + ' ' + stripHtml_(j.qualifications || '')
-      });
-    });
-  });
-  return out;
-}
-
-function fetchGreenhouse_() {
-  const out = [];
-  const boards = CONFIG.GREENHOUSE_BOARDS;
-  fetchMany_(boards.map(b => ({ url: 'https://boards-api.greenhouse.io/v1/boards/' + b + '/jobs' }))).forEach((res, i) => {
-    const j0 = okJson_(res); if (!j0) return;
-    (j0.jobs || []).forEach(j => {
-      const loc = (j.location || {}).name || '';
-      if (!INTERN_TITLE_.test(j.title) || !locOk_(loc)) return;
-      out.push({ title: j.title, company: j.company_name || boards[i], url: j.absolute_url, source: 'Greenhouse', location: loc, description: j.title });
-    });
-  });
-  return out;
-}
-
-function fetchLever_() {
-  const out = [];
-  const boards = CONFIG.LEVER_BOARDS;
-  fetchMany_(boards.map(b => ({ url: 'https://api.lever.co/v0/postings/' + b + '?mode=json' }))).forEach((res, i) => {
-    const arr = okJson_(res); if (!Array.isArray(arr)) return;
-    arr.forEach(j => {
-      const c = j.categories || {};
-      if (!(INTERN_TITLE_.test(j.text) || /intern/i.test(c.commitment || '')) || !locOk_(c.location)) return;
-      out.push({ title: j.text, company: boards[i], url: j.hostedUrl, source: 'Lever', location: c.location || '',
-        description: (c.commitment || '') + ' ' + String(j.descriptionPlain || '').slice(0, 800) });
-    });
-  });
-  return out;
-}
-
-function fetchSmartRecruiters_() {
-  const out = [];
-  const cos = CONFIG.SMARTRECRUITERS_COMPANIES;
-  fetchMany_(cos.map(c => ({ url: 'https://api.smartrecruiters.com/v1/companies/' + encodeURIComponent(c) + '/postings?q=intern&country=ph&limit=100' }))).forEach((res, i) => {
-    const j0 = okJson_(res); if (!j0) return;
-    (j0.content || []).forEach(j => {
-      const type = (j.typeOfEmployment || {}).label || '';
-      if (!(INTERN_TITLE_.test(j.name) || /intern/i.test(type))) return;
-      const loc = j.location ? [j.location.city, j.location.country].filter(Boolean).join(', ') : '';
-      out.push({ title: j.name, company: (j.company || {}).name || cos[i], url: 'https://jobs.smartrecruiters.com/' + cos[i] + '/' + j.id,
-        source: 'SmartRecruiters', location: loc, description: type + ' ' + j.name });
-    });
-  });
-  return out;
-}
-
-function testAtsBoards() {
-  const rows = [];
-  CONFIG.GREENHOUSE_BOARDS.forEach(b => rows.push(['greenhouse', b, 'https://boards-api.greenhouse.io/v1/boards/' + b + '/jobs']));
-  CONFIG.LEVER_BOARDS.forEach(b => rows.push(['lever', b, 'https://api.lever.co/v0/postings/' + b + '?mode=json']));
-  CONFIG.SMARTRECRUITERS_COMPANIES.forEach(b => rows.push(['smartrecruiters', b, 'https://api.smartrecruiters.com/v1/companies/' + b + '/postings?limit=1']));
-  fetchMany_(rows.map(r => ({ url: r[2] }))).forEach((res, i) => {
-    console.log(rows[i][0] + ' / ' + rows[i][1] + ' -> ' + (res ? res.getResponseCode() : 'network error') + (res && res.getResponseCode() === 200 ? ' (OK, keep)' : ' (remove this slug)'));
-  });
-}
-
-function fetchNews_() {
-  const NEWS_OK = /(intern(ship)?s?\b|\bcamp\b|competition|case comp|emeralds|fellowship|apprentice|applications? (are )?(now )?open|call for (applications|participants|entries)|registration (is )?open|summer program|early careers?)/i;
-  const NEWS_BAD = /(layoff|lay off|lawsuit|stock|shares|earnings|profit|acquisition|acquires|ceo|resigns|scam|fake|warning|sues|arrest|killed|price|recall|investigation|quarter|revenue|dividend|strike|probe|fraud)/i;
-  const out = [];
-  const reqs = CONFIG.NEWS_QUERIES.map(q => ({ url: 'https://news.google.com/rss/search?q=' + encodeURIComponent(q + ' when:30d') + '&hl=en-PH&gl=PH&ceid=PH:en' }));
-  fetchMany_(reqs).forEach(res => {
-    if (!res || res.getResponseCode() !== 200) return;
-    let root; try { root = XmlService.parse(res.getContentText()).getRootElement(); } catch (e) { return; }
-    const ch = root.getChild('channel'); if (!ch) return;
-    ch.getChildren('item').slice(0, 8).forEach(it => {
-      const raw = it.getChildText('title') || '';
-      const srcName = it.getChildText('source') || '';
-      const title = raw.replace(/\s+-\s+[^-]{2,60}$/, '').trim();
-      if (!NEWS_OK.test(title) || NEWS_BAD.test(title)) return;
-      out.push({ title: title, company: srcName || 'News', url: it.getChildText('link'), source: 'Google News', location: 'Philippines', description: title });
-    });
-  });
-  return out;
-}
-
-// ---- Career page monitor: hash only meaningful "signal sentences" (no nav/footers/scripts/timestamps) ----
-function pageSignalSentences_(html) {
-  const h = String(html)
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript|svg|iframe|template)\b[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<(nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<\/(p|div|li|h[1-6]|tr|section|article)>|<br\s*\/?>/gi, '\n');
-  const text = decodeEntities_(h.replace(/<[^>]+>/g, ' '));
-  const SIGNAL = /(intern|internship|camp|emeralds|summer|student|undergrad|apply|application|2027|fellowship|competition|program|early careers?)/;
-  const BOILER = /(cookie|privacy|copyright|all rights reserved|terms of|sign in|log in|subscribe|follow us|newsletter|accept all|©|enable javascript|browser)/;
-  const seen = {}; const out = [];
-  text.split(/[\n.!?|•·]+/).forEach(raw => {
-    let s = raw.toLowerCase()
-      .replace(/\b\d{1,2}[:\/.-]\d{1,2}([:\/.-]\d{2,4})?\b/g, ' ')
-      .replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}\b/g, ' ')
-      .replace(/\b[a-z0-9_-]{24,}\b/g, ' ').replace(/\s+/g, ' ').trim();
-    if (s.length < 25 || s.length > 280 || !SIGNAL.test(s) || BOILER.test(s) || seen[s]) return;
-    seen[s] = true; out.push(s);
-  });
-  return out;
-}
-function shortHash_(s) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s)).slice(0, 6); }
-
-function checkWatchlist_() {
-  const props = PropertiesService.getScriptProperties();
-  const out = [];
-  fetchMany_(CONFIG.WATCHLIST.map(w => ({ url: w.url }))).forEach((res, i) => {
-    const w = CONFIG.WATCHLIST[i];
-    if (!res || res.getResponseCode() >= 400) return;
-    const sents = pageSignalSentences_(res.getContentText());
-    if (!sents.length) return;
-    const key = 'wl2_' + w.name;
-    const prevRaw = props.getProperty(key);
-    const prev = prevRaw ? prevRaw.split(',') : null;
-    const hashes = sents.map(shortHash_);
-    const union = (prev || []).concat(hashes.filter(h => !prev || prev.indexOf(h) < 0)).slice(-150);
-    props.setProperty(key, union.join(','));
-    if (!prev) return;
-    const fresh = sents.filter((s, j) => prev.indexOf(hashes[j]) < 0 && RX.OPEN_APP.test(s) && /(intern|camp|emeralds|summer|student|undergrad|fellowship|competition|2027)/i.test(s));
-    if (!fresh.length) return;
-    out.push({ title: w.name + ': new posting text - "' + fresh[0].slice(0, 70) + '"', company: w.company, url: w.url,
-      source: 'Career page monitor', industry: w.industry, track: w.track, location: 'Philippines',
-      description: 'Career page monitor (student/intern program text): ' + fresh.slice(0, 3).join(' | ').slice(0, 500) });
-  });
-  return out;
-}
-
-// ===================== GMAIL ALERT BRIDGE =====================
-function vendorFrom_(from) {
-  const f = String(from).toLowerCase();
-  if (/linkedin/.test(f)) return 'LinkedIn';
-  if (/indeed/.test(f)) return 'Indeed';
-  if (/jobstreet|seek/.test(f)) return 'JobStreet';
-  if (/kalibrr/.test(f)) return 'Kalibrr';
-  if (/prosple/.test(f)) return 'Prosple';
-  if (/greenhouse/.test(f)) return 'Greenhouse';
-  if (/workday/.test(f)) return 'Workday';
-  if (/lever/.test(f)) return 'Lever';
-  if (/glassdoor/.test(f)) return 'Glassdoor';
-  return 'Email';
-}
-
-function isJobLink_(href) {
-  const h = String(href);
-  if (/^mailto:|unsubscribe|\/settings|preferences|manage|privacy|\/help|\/feed|\/jobs\/search|\/jobs\/collections|\/comm\/jobs\/?$/i.test(h)) return false;
-  return /linkedin\.com\/(comm\/)?jobs\/view\//i.test(h) ||
-    /indeed\.com\/(rc\/clk|viewjob|pagead|m\/viewjob)/i.test(h) ||
-    /jobstreet\.[a-z.]+\/.*(job\/|\/jobs?\/)/i.test(h) ||
-    /kalibrr\.com\/(c\/[^\/]+\/jobs\/|job-board)/i.test(h) ||
-    /prosple\.com\/.*(graduate-employers|opportunities|jobs)/i.test(h) ||
-    /(greenhouse\.io|lever\.co|smartrecruiters\.com|myworkdayjobs\.com|workable\.com|bamboohr\.com|ashbyhq\.com)\//i.test(h) ||
-    /\/(careers?|jobs?|vacanc[a-z]*|internships?|apply)(\/|\?|$)/i.test(h);
-}
-
-function cleanUrl_(url, depth) {
-  depth = depth || 0;
-  let u = decodeEntities_(String(url || '').trim()).replace(/#.*$/, '');
-  if (!/^https?:\/\//i.test(u)) return u;
-  let m = u.match(/linkedin\.com\/(?:comm\/)?jobs\/view\/(?:[^\/?]*-)?(\d{6,})/i);
-  if (m) return 'https://www.linkedin.com/jobs/view/' + m[1];
-  m = u.match(/^(https?:\/\/[^\/]*indeed\.com)\/(?:rc\/clk|viewjob|m\/viewjob)[^?]*\?(?:[^#]*&)?jk=([a-z0-9]+)/i);
-  if (m) return m[1] + '/viewjob?jk=' + m[2];
-  const parts = u.split('?'); const base = parts[0];
-  if (parts[1]) {
-    const kept = [];
-    const pairs = parts[1].split('&');
-    for (let i = 0; i < pairs.length; i++) {
-      const kv = pairs[i].split('='); const k = (kv[0] || '').toLowerCase(); const v = kv.slice(1).join('=');
-      if (/^(url|u|redirect|redirect_url|target|dest|destination)$/.test(k) && depth < 3) {
-        let dec = ''; try { dec = decodeURIComponent(v); } catch (e) { dec = ''; }
-        if (/^https?:\/\//i.test(dec)) return cleanUrl_(dec, depth + 1);
-      }
-      if (/^(utm_|trk|trackingid|refid|ref$|src$|source$|fbclid|gclid|mc_|lipi|midtoken|midsig|eid$|mid$|campaign|cmp|ssrc|gh_src|lever-|oc$|hl$|gl$|ceid$)/.test(k)) continue;
-      kept.push(pairs[i]);
-    }
-    kept.sort();
-    return base.replace(/\/+$/, '') + (kept.length ? '?' + kept.join('&') : '');
-  }
-  return base.replace(/\/+$/, '');
-}
-
-function toLines_(h) {
-  return decodeEntities_(String(h).replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<\/(p|div|li|tr|td|h[1-6]|table)>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' '))
-    .split(/\n+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
-}
-
-const GENERIC_ANCHOR_ = /^(view|apply|see|easy apply|view job|apply now|learn more|read more|view all|see all|unsubscribe|more|click here)/i;
-const LOCATION_LINE_ = /(philippines|metro manila|manila|makati|taguig|quezon|pasig|cebu|remote|hybrid|on-?site)/i;
-const NOISE_LINE_ = /(applicants?|connections?|ago$|actively (recruiting|hiring)|easy apply|^apply|^see |^view |promoted|be an early|salary|₱|php|\bnew\b$)/i;
-
-function parseAlertEmail_(msg) {
-  const html = msg.getBody() || '';
-  const vendor = vendorFrom_(msg.getFrom());
-  const subject = msg.getSubject() || '';
-  const re = /<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  const links = []; let m;
-  while ((m = re.exec(html)) !== null) {
-    const href = decodeEntities_(m[1]);
-    if (!isJobLink_(href)) continue;
-    const lines = toLines_(m[2]);
-    const title = lines[0] || '';
-    if (title.length < 6 || title.length > 140 || GENERIC_ANCHOR_.test(title)) continue;
-    links.push({ href: href, title: title, start: m.index, end: m.index + m[0].length });
-  }
-  const best = {};
-  links.forEach((l, i) => {
-    const url = cleanUrl_(l.href);
-    const nextStart = i + 1 < links.length ? links[i + 1].start : l.end + 1500;
-    const around = toLines_(html.slice(l.end, Math.min(nextStart, l.end + 1500))).filter(s => s !== l.title);
-    let company = '', location = '';
-    around.forEach(s => {
-      if (!location && LOCATION_LINE_.test(s) && s.length < 90) { location = s; return; }
-      if (!company && s.length >= 2 && s.length <= 80 && !NOISE_LINE_.test(s) && !LOCATION_LINE_.test(s)) company = s;
-    });
-    const item = { title: l.title, company: company || vendor, url: url, source: 'Gmail: ' + vendor, location: location || 'Philippines',
-      description: (subject + ' ' + around.join(' ')).slice(0, 600) };
-    if (!best[url] || best[url].title.length < item.title.length) best[url] = item;
-  });
-  return Object.keys(best).slice(0, 40).map(k => best[k]);
-}
-
-function gmailThreads_() {
-  const cfg = CONFIG.GMAIL; const byId = {}; const list = [];
-  const add = ts => ts.forEach(t => { const id = t.getId(); if (!byId[id]) { byId[id] = true; list.push(t); } });
-  const raw = GmailApp.getUserLabelByName(cfg.LABEL_RAW);
-  if (raw) add(raw.getThreads(0, cfg.MAX_THREADS));
-  if (cfg.USE_FALLBACK) add(GmailApp.search(cfg.FALLBACK_QUERY, 0, cfg.MAX_THREADS));
-  return list;
-}
-
-function scanGmailJobAlerts_() {
-  GMAIL_PENDING_ = [];
-  const out = [];
-  gmailThreads_().forEach(t => {
-    const unread = t.getMessages().filter(m => m.isUnread());
-    if (!unread.length) return;
-    unread.forEach(m => { try { out.push.apply(out, parseAlertEmail_(m)); } catch (e) { console.error('gmail parse: ' + e); } });
-    GMAIL_PENDING_.push({ thread: t, messages: unread });
-  });
-  return out;
-}
-
-function markGmailProcessed_() {
-  if (!GMAIL_PENDING_.length) return;
-  const done = GmailApp.getUserLabelByName(CONFIG.GMAIL.LABEL_DONE) || GmailApp.createLabel(CONFIG.GMAIL.LABEL_DONE);
-  let msgs = [];
-  GMAIL_PENDING_.forEach(p => { try { p.thread.addLabel(done); msgs = msgs.concat(p.messages); } catch (e) { console.error('label: ' + e); } });
-  for (let i = 0; i < msgs.length; i += 90) { try { GmailApp.markMessagesRead(msgs.slice(i, i + 90)); } catch (e) { console.error('markRead: ' + e); } }
-  GMAIL_PENDING_ = [];
-}
-
-function testGmailScan() {
-  const items = scanGmailJobAlerts_();
-  console.log('Unread alert messages found: ' + GMAIL_PENDING_.length + ', job links parsed: ' + items.length);
-  items.slice(0, 15).forEach(o => console.log([o.source, '|', o.title, '|', o.company, '|', o.url].join(' ')));
-  GMAIL_PENDING_ = [];
-}
-
-// ===================== LEVEL + SCORING =====================
-function hasWord_(text, term) {
-  const t = String(term).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp('(^|[^a-z0-9])' + t + '([^a-z0-9]|$)').test(text);
-}
-
-function levelCheck_(title, head, full) {
-  const t = title.toLowerCase();
-  const internTitle = /(intern|ojt|apprentice|co-?op|externship|camp|competition|fellowship)/.test(t);
-  const under = RX.UNDER.test(full);
-  if (RX.MT.test(head) && !under) return 'no';
-  if (RX.EXPERIENCE.test(head) && !internTitle) return 'no';
-  if (RX.SENIOR.test(t) && !internTitle) return 'no';
-  if (!RX.STUDENT.test(full)) return 'no';
-  if (RX.STRETCH.test(head) && !under) return 'stretch';
-  return 'ok';
-}
-
-function score_(o) {
-  const title = String(o.title || ''), company = String(o.company || ''), desc = String(o.description || '');
-  const full = (title + ' ' + company + ' ' + desc).toLowerCase();
-  const head = (title + ' ' + desc.slice(0, 700)).toLowerCase();
-  const ident = (company + ' ' + title).toLowerCase();
-  const src = String(o.source || '');
-  const kind = /news/i.test(src) ? 'article' : (/monitor/i.test(src) ? 'page-change' : 'job');
-  const level = levelCheck_(title, head, full);
-  if (level === 'no') return { excluded: true, level: level, kind: kind };
-
-  let s = 0; const why = [];
-  const tier1 = CONFIG.TIER1_COMPANIES.filter(k => hasWord_(ident, k));
-  if (tier1.length) { s += 28; why.push('Target employer: ' + tier1[0].toUpperCase()); }
-  const prio = CONFIG.PRIORITY_KEYWORDS.filter(k => hasWord_(head + ' ' + company.toLowerCase(), k));
-  if (prio.length) { s += 22; why.push('Priority match: ' + prio[0]); }
-
-  let industry = o.industry || 'Other'; let best = 0; let bestKey = '';
-  Object.keys(CONFIG.ROLE_KEYWORDS).forEach(k => {
-    const n = CONFIG.ROLE_KEYWORDS[k].filter(w => full.indexOf(w) > -1).length;
-    if (n > best) { best = n; bestKey = k; }
-  });
-  if (!o.industry && bestKey) industry = CONFIG.INDUSTRY_LABEL[bestKey];
-  if (best) { s += Math.min(18, best * 6); why.push('Role aligns with your ' + industry + ' track'); }
-
-  if (RX.STRONG.test(head)) { s += 14; why.push('Student-level opportunity'); }
-  if (RX.UNDER.test(full)) { s += 8; why.push('Open to 2nd/3rd-year students'); }
-  if (/2027/.test(full)) { s += 10; why.push('Timeline fits 2027'); }
-  if (/2026/.test(head) && !/2027/.test(full) && /(summer|batch|intern|camp|program)/.test(head)) { s -= 25; why.push('Looks like a 2026 posting (may be stale)'); }
-
-  const matched = CONFIG.RESUME_KEYWORDS.filter(k => full.indexOf(k) > -1);
-  s += Math.min(10, matched.length * 2);
-  if (matched.length) why.push('Resume overlap: ' + matched.slice(0, 4).join(', '));
-
-  const agnostic = /(any (course|degree|program)|all (courses|degrees|majors|programs)|business|management|economics|commerce|communication|any major|open to all)/.test(full)
-    && !/(engineering (graduates )?only|bs (industrial|computer|civil|electrical) engineering required)/.test(full);
-  if (agnostic) { s += 5; why.push('Not strictly degree-gated (shift-safe)'); }
-
-  if (level === 'stretch') { s -= 30; why.push('Level: may require graduating/fresh-grad status. Verify before applying'); }
-  if (kind === 'article') {
-    if (RX.OPEN_APP.test(title)) s -= 5; else { s -= 25; why.push('News article, not an open application'); }
-  }
-  return { excluded: false, score: Math.max(0, Math.min(100, Math.round(s))), industry: industry, matched: matched, why: why, agnostic: agnostic, level: level, kind: kind };
-}
-
-function classifyTrack_(o) {
-  if (o.track) return o.track;
-  const t = (o.title + ' ' + (o.description || '')).toLowerCase();
-  if (/camp|emeralds|competition|case comp|leadership|fellowship|summit|bootcamp/.test(t)) return 'Leadership Camp / Case Comp';
-  if (/summer|intersession|may 2027|june 2027|2027 summer/.test(t)) return 'Summer 2027 Intersession';
-  if (/part[- ]time|jan(uary)? 2027|2nd sem|second sem|flexible|remote|hybrid/.test(t)) return '2nd Sem Part-Time';
-  return 'Year-Round / Rolling';
-}
-
-// ===================== STORAGE =====================
-function norm_(s) { return String(s || '').toLowerCase().replace(/&amp;/g, '&').replace(/[^a-z0-9& ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
-function md5id_(raw) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw)).slice(0, 14); }
-function urlKey_(u) { return cleanUrl_(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, ''); }
-
-function makeId_(o) {
-  const src = String(o.source || '');
-  if (/news/i.test(src)) return md5id_('news|' + norm_(String(o.title || '').replace(/\s+-\s+[^-]{2,60}$/, '')).slice(0, 70));
-  if (/monitor/i.test(src)) return md5id_('page|' + norm_(o.title));
-  const co = norm_(o.company), ti = norm_(o.title);
-  if (co && ti) return md5id_('job|' + co + '|' + ti);
-  return md5id_('url|' + urlKey_(o.url));
-}
-
-function normDeadline_(v) {
-  if (!v) return '';
-  const tz = Session.getScriptTimeZone();
-  if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
-  const s = String(v).trim(); const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (m) return m[1];
-  const t = Date.parse(s);
-  return isNaN(t) ? '' : Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd');
-}
-
-function upsert_(list) {
-  const sh = getSheet_();
-  const existing = {};
-  const last = sh.getLastRow();
-  if (last > 1) sh.getRange(2, 1, last - 1, 1).getValues().forEach(r => existing[r[0]] = true);
-  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  const rows = []; const seen = {};
-  list.forEach(o => {
-    if (!o || !o.title || !o.url) return;
-    const id = makeId_(o);
-    if (existing[id] || seen[id]) return;
-    seen[id] = true;
-    const sc = score_(o);
-    if (sc.excluded || sc.score < CONFIG.STORE_MIN_SCORE) return;
-    const dl = normDeadline_(o.deadline);
-    if (dl && dl < today) return;
-    rows.push([id, o.title, o.company, sc.industry, classifyTrack_(o), o.url, o.source, dl, o.location || '',
-      new Date().toISOString(), sc.score, sc.agnostic, sc.why.join(' | '), sc.matched.join(', '), false,
-      (o.description || '').slice(0, 600), sc.level, sc.kind]);
-  });
-  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEADERS.length).setValues(rows);
-  return rows.length;
-}
-
-function migrateIds() {
-  const sh = getSheet_(); const last = sh.getLastRow();
-  if (last < 2) return;
-  const rng = sh.getRange(2, 1, last - 1, HEADERS.length);
-  const rows = rng.getValues(); const seen = {}; const keep = [];
-  rows.forEach(r => {
-    const o = rowToObj_(r); const id = makeId_(o);
-    if (seen[id]) { const k = seen[id]; if (Number(o.fitScore) > Number(k[10])) k[10] = o.fitScore; if (o.emailed === true || o.emailed === 'TRUE') k[14] = true; return; }
-    r[0] = id; seen[id] = r; keep.push(r);
-  });
-  rng.clearContent();
-  sh.getRange(2, 1, keep.length, HEADERS.length).setValues(keep);
-  console.log('migrateIds: ' + rows.length + ' -> ' + keep.length + ' rows');
-}
-
-function rowToObj_(r) { const o = {}; HEADERS.forEach((h, i) => o[h] = r[i]); return o; }
-
-function readAll_() {
-  const sh = getSheet_(); const last = sh.getLastRow();
-  if (last < 2) return [];
-  const tz = Session.getScriptTimeZone();
-  return sh.getRange(2, 1, last - 1, HEADERS.length).getValues().map(r => {
-    const o = rowToObj_(r);
-    o.firstSeen = o.firstSeen instanceof Date ? o.firstSeen.toISOString() : o.firstSeen;
-    o.deadline = o.deadline instanceof Date ? Utilities.formatDate(o.deadline, tz, 'yyyy-MM-dd') : o.deadline;
-    return o;
-  });
-}
-
-// ===================== ALERTS (batched) =====================
-function qualifiesForAlert_(o) {
-  const s = Number(o.fitScore) || 0;
-  const level = String(o.level || 'ok');
-  if (level === 'stretch' || level === 'no') return false;
-  const kind = String(o.kind || (/news/i.test(String(o.source)) ? 'article' : 'job'));
-  const title = String(o.title || '');
-  if (kind === 'article') return s >= CONFIG.ALERT_MIN_SCORE && RX.OPEN_APP.test(title);
-  if (s >= CONFIG.ALERT_MIN_SCORE) return true;
-  if (s < CONFIG.PRIORITY_MIN_SCORE) return false;
-  const idt = (title + ' ' + o.company).toLowerCase();
-  const prio = CONFIG.PRIORITY_KEYWORDS.some(k => hasWord_(idt, k));
-  return prio && RX.STRONG.test(idt + ' ' + String(o.description || '').slice(0, 300).toLowerCase());
-}
-
-function sendAlerts_() {
-  const sh = getSheet_(); const last = sh.getLastRow();
-  if (last < 2) return 0;
-  const data = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
-  const col = HEADERS.indexOf('emailed') + 1;
-  const pending = [];
-  data.forEach((r, i) => {
-    const o = rowToObj_(r);
-    if (o.emailed === true || o.emailed === 'TRUE') return;
-    if (qualifiesForAlert_(o)) pending.push({ o: o, row: i + 2 });
-  });
-  if (!pending.length) return 0;
-  pending.sort((a, b) => (Number(b.o.fitScore) || 0) - (Number(a.o.fitScore) || 0));
-  const per = CONFIG.MAX_PER_EMAIL; const parts = Math.ceil(pending.length / per); let sent = 0;
-  for (let i = 0; i < pending.length; i += per) {
-    const chunk = pending.slice(i, i + per);
-    try {
-      sendBatchEmail_(chunk.map(c => c.o), i / per + 1, parts);
-    } catch (e) { console.error('Alert batch failed (rows stay unsent, retried next run): ' + e); continue; }
-    chunk.forEach(c => { try { sh.getRange(c.row, col).setValue(true); sent++; } catch (e) { console.error('mark emailed row ' + c.row + ': ' + e); } });
-  }
-  return sent;
-}
-
-function sendBatchEmail_(items, part, parts) {
-  const top = items[0];
-  const subject = items.length === 1
-    ? '🚂 Astral Express: ' + top.title + ' @ ' + top.company + ' (' + top.fitScore + '% fit)'
-    : '🚂 Astral Express: ' + items.length + ' new opportunities (top: ' + top.title + ' @ ' + top.company + ', ' + top.fitScore + '%)' + (parts > 1 ? ' [' + part + '/' + parts + ']' : '');
-  const plain = items.map(o => '- ' + o.title + ' @ ' + o.company + ' (' + o.fitScore + '%): ' + o.url).join('\n') +
-    (CONFIG.DASHBOARD_URL ? '\n\nDashboard: ' + CONFIG.DASHBOARD_URL : '');
-  GmailApp.sendEmail(emails_().join(','), subject, plain, { htmlBody: buildBatchEmailHtml_(items, part, parts), name: 'Astral Career Terminal' });
-}
-
-function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
-function safeUrl_(u) { return /^https?:\/\//i.test(String(u || '')) ? esc_(u) : '#'; }
-
-function deadlineLabel_(s) {
-  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return 'Rolling / check page';
-  const d = new Date(+m[1], +m[2] - 1, +m[3]); const now = new Date(); now.setHours(0, 0, 0, 0);
-  const n = Math.round((d - now) / 864e5);
-  const txt = Utilities.formatDate(d, Session.getScriptTimeZone(), 'MMM d, yyyy');
-  return txt + (n >= 0 ? ' (' + n + ' day' + (n === 1 ? '' : 's') + ' left)' : ' (closed)');
-}
-
-function pill_(t, bg) { return '<span style="display:inline-block;background:' + bg + ';color:#fff;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;padding:4px 9px;border-radius:999px;margin:0 5px 5px 0;font-family:Arial,sans-serif;">' + esc_(t) + '</span>'; }
-
-function cardHtml_(o, n) {
-  const score = Math.max(0, Math.min(100, Number(o.fitScore) || 0));
-  const why = String(o.why || '').split(' | ').filter(Boolean).slice(0, 4)
-    .map(w => '<tr><td style="padding:3px 0;color:#38BDF8;font-size:13px;width:16px;vertical-align:top;">&#9670;</td><td style="padding:3px 0;color:#cfe3ff;font-size:13px;line-height:1.45;">' + esc_(w) + '</td></tr>').join('');
-  const bar = '<table width="100%" cellpadding="0" cellspacing="0" style="background:#0b1535;border-radius:999px;"><tr><td width="' + score + '%" style="background:#38BDF8;background-image:linear-gradient(90deg,#1D4ED8,#38BDF8);border-radius:999px;height:8px;font-size:0;line-height:0;">&nbsp;</td><td style="font-size:0;">&nbsp;</td></tr></table>';
-  return '<tr><td style="padding:10px 24px;"><table width="100%" cellpadding="0" cellspacing="0" style="background:#0a1432;border:1px solid #1d3a8a;border-radius:16px;"><tr><td style="padding:18px;">' +
-    '<table width="100%"><tr><td style="color:#7aa2ff;font-size:10px;letter-spacing:2px;text-transform:uppercase;">Pass ' + String(n).padStart(2, '0') + ' &bull; ' + esc_(String(o.id).slice(0, 6).toUpperCase()) + '</td>' +
-    '<td align="right" style="color:#fff;font-size:24px;font-weight:bold;">' + score + '<span style="font-size:12px;color:#38BDF8;">%</span></td></tr></table>' +
-    '<div style="color:#fff;font-size:18px;font-weight:bold;line-height:1.3;margin-top:4px;">' + esc_(o.title) + '</div>' +
-    '<div style="color:#38BDF8;font-size:14px;margin:3px 0 10px;">' + esc_(o.company) + '</div>' +
-    pill_(o.industry, '#1D4ED8') + pill_(o.track, '#0e7490') + (o.agnostic === true || o.agnostic === 'TRUE' ? pill_('Shift-safe', '#7c3aed') : '') +
-    '<div style="margin:6px 0 10px;">' + bar + '</div>' +
-    '<div style="color:#9db8ff;font-size:11px;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">Deadline: <span style="color:#fff;">' + esc_(deadlineLabel_(o.deadline)) + '</span></div>' +
-    '<table cellpadding="0" cellspacing="0">' + why + '</table>' +
-    '<div style="margin-top:14px;"><a href="' + safeUrl_(o.url) + '" style="display:inline-block;background:#38BDF8;background-image:linear-gradient(90deg,#1D4ED8,#38BDF8);color:#fff;text-decoration:none;font-weight:bold;font-size:13px;letter-spacing:2px;text-transform:uppercase;padding:12px 28px;border-radius:999px;border:1px solid #7dd3fc;">Apply Now &rarr;</a>' +
-    '<span style="color:#5d79c9;font-size:11px;margin-left:10px;">via ' + esc_(o.source) + '</span></div>' +
-    '</td></tr></table></td></tr>';
-}
-
-function buildBatchEmailHtml_(items, part, parts) {
-  const manifest = items.map((o, i) => '<tr><td style="padding:3px 0;color:#7aa2ff;font-size:12px;width:28px;">' + String(i + 1).padStart(2, '0') + '</td><td style="padding:3px 0;color:#e8f0ff;font-size:13px;">' +
-    esc_(o.title) + ' <span style="color:#38BDF8;">&middot; ' + esc_(o.company) + '</span></td><td align="right" style="padding:3px 0;color:#fff;font-size:13px;font-weight:bold;">' + (Number(o.fitScore) || 0) + '%</td></tr>').join('');
-  const dash = CONFIG.DASHBOARD_URL ? '<a href="' + safeUrl_(CONFIG.DASHBOARD_URL) + '" style="color:#38BDF8;text-decoration:none;">Open Command Center</a>' : 'Career Command Center';
-  return '<!DOCTYPE html><html><body style="margin:0;padding:0;background:#050a18;">' +
-    '<table width="100%" cellpadding="0" cellspacing="0" style="background:#050a18;padding:24px 10px;"><tr><td align="center">' +
-    '<table width="620" cellpadding="0" cellspacing="0" style="max-width:620px;width:100%;background:#070D1F;background-image:linear-gradient(160deg,#0b1a4a 0%,#070D1F 55%);border:1px solid #1d3a8a;border-radius:18px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;">' +
-    '<tr><td style="padding:18px 24px;border-bottom:1px dashed #274aa8;"><table width="100%"><tr>' +
-    '<td style="color:#38BDF8;font-size:11px;letter-spacing:3px;text-transform:uppercase;">&#10022; Astral Express &bull; Boarding Manifest</td>' +
-    '<td align="right" style="color:#7aa2ff;font-size:11px;letter-spacing:2px;">' + (parts > 1 ? 'PART ' + part + '/' + parts : Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMM d')) + '</td></tr></table></td></tr>' +
-    '<tr><td style="padding:22px 24px 8px;"><div style="color:#7aa2ff;font-size:12px;letter-spacing:2px;text-transform:uppercase;margin-bottom:6px;">' + items.length + ' new destination' + (items.length === 1 ? '' : 's') + ' detected</div>' +
-    '<div style="color:#fff;font-size:24px;font-weight:bold;">Your next stops, sorted by fit</div>' +
-    '<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;">' + manifest + '</table></td></tr>' +
-    items.map((o, i) => cardHtml_(o, i + 1)).join('') +
-    '<tr><td style="padding:18px 24px;border-top:1px dashed #274aa8;color:#6b8ad6;font-size:11px;letter-spacing:1px;text-align:center;">' + dash +
-    '<br><span style="color:#3f5aa8;">Filtered for 2nd/3rd-year eligibility. Always confirm year-level on the posting.</span></td></tr>' +
-    '</table></td></tr></table></body></html>';
-}
-
-function testEmail() {
-  sendBatchEmail_([
-    { id: 'TEST1234ABCD', title: 'Strategy & Business Operations Intern (Summer 2027)', company: 'Shopee', industry: 'Ops / PM', track: 'Summer 2027 Intersession',
-      url: 'https://careers.shopee.ph/', source: 'Test', deadline: Utilities.formatDate(new Date(Date.now() + 20 * 864e5), Session.getScriptTimeZone(), 'yyyy-MM-dd'),
-      fitScore: 92, agnostic: true, why: 'Target employer: SHOPEE | Role aligns with your Ops / PM track | Timeline fits 2027 | Resume overlap: project management, analytics, dashboard' },
-    { id: 'TEST5678EFGH', title: 'Advisory Summer Intern', company: 'SGV & Co. (EY)', industry: 'Consulting', track: 'Summer 2027 Intersession',
-      url: 'https://www.ey.com/en_ph/careers/students', source: 'Test', deadline: '', fitScore: 84, agnostic: true,
-      why: 'Target employer: SGV | Role aligns with your Consulting track | Open to 2nd/3rd-year students' }
-  ], 1, 1);
-}
-
-// ===================== WEB APP API =====================
-function doGet(e) {
-  const props = PropertiesService.getScriptProperties();
-  if (e && e.parameter && e.parameter.action === 'refresh' && e.parameter.token === CONFIG.SECRET) runCheck();
-  const payload = { lastCheck: props.getProperty('lastCheck'), errors: JSON.parse(props.getProperty('lastErrors') || '[]'), items: readAll_() };
-  return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(ContentService.MimeType.JSON);
-}
-
-function doPost(e) {
-  const lock = LockService.getScriptLock();
-  try {
-    const body = JSON.parse(e.postData.contents);
-    if (body.token !== CONFIG.SECRET) return json_({ ok: false, error: 'bad token' });
-    if (!lock.tryLock(30000)) return json_({ ok: false, error: 'busy, retry' });
-    try {
-      const added = upsert_(body.items || []);
-      const sent = sendAlerts_();
-      PropertiesService.getScriptProperties().setProperty('lastCheck', new Date().toISOString());
-      return json_({ ok: true, added: added, alerted: sent });
-    } finally { lock.releaseLock(); }
-  } catch (err) { return json_({ ok: false, error: String(err) }); }
-}
-
-function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
-function decodeEntities_(s) {
-  return String(s).replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n));
-}
-function stripHtml_(h) { return decodeEntities_(String(h).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim(); }
+/* ================= EVENTS ================= */
+$("#q").oninput=e=>{filt.q=e.target.value.toLowerCase();render()};
+$("#sort").onchange=e=>{filt.sort=e.target.value;render()};
+$("#minfit").oninput=e=>{filt.min=+e.target.value;$("#minfitv").textContent=filt.min+"%";render()};
+$("#agn").onclick=()=>{filt.agn=!filt.agn;render()};
+$("#hideSaved").onclick=()=>{filt.hide=!filt.hide;render()};
+$("#syncBtn").onclick=()=>load(true);
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));t.classList.add("on");["feed","pipe","plan"].forEach(s=>$("#"+s).classList.toggle("hidden",s!==t.dataset.v))});
+["h1","h2","h3","h4"].forEach(i=>$("#"+i).oninput=plan);
+$("#exportBtn").onclick=()=>{const rows=[["Title","Company","Industry","Track","Fit","Deadline","URL"],...list().map(o=>[o.title,o.company,o.industry,o.track,o.fitScore,o.deadline,o.url])];
+  const csv=rows.map(r=>r.map(c=>`"${String(c??"").replace(/"/g,'""')}"`).join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="opportunities.csv";a.click()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDrawer()});
+plan();load();setInterval(()=>load(false),AUTO_REFRESH_MIN*60000);
+</script>
+</body>
+</html>
